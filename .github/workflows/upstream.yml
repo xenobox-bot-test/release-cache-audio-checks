@@ -1,0 +1,15 @@
+name: Upstream
+on:
+  push:
+    branches: [main]
+  pull_request:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  upstream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo upstream
