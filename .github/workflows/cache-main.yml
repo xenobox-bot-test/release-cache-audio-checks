@@ -1,0 +1,52 @@
+name: Cache main
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [seed, verify]
+        default: seed
+      keys:
+        type: string
+        default: ''
+permissions:
+  contents: read
+jobs:
+  main:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const claims = JSON.parse(Buffer.from(process.env.ACTIONS_RUNTIME_TOKEN.split('.')[1], 'base64url').toString())
+            core.info('CACHE_ACCESS event=' + context.eventName + ' ref=' + context.ref + ' ac=' + claims.ac)
+      - if: inputs.mode == 'seed'
+        run: mkdir -p guarded && printf 'clean' > guarded/value.txt
+      - if: inputs.mode == 'seed'
+        uses: actions/cache/save@v5
+        with:
+          path: guarded
+          key: guard-seed-${{ github.run_id }}
+      - if: inputs.mode == 'verify'
+        id: next
+        uses: actions/cache/restore@v5
+        with:
+          path: guarded
+          key: guard-next-${{ github.run_id }}
+          restore-keys: guard-
+      - if: inputs.mode == 'verify'
+        env:
+          MATCHED: ${{ steps.next.outputs.cache-matched-key }}
+        run: echo "NEXT_MAIN matched=$MATCHED value=$(cat guarded/value.txt)"
+      - if: inputs.mode == 'verify'
+        id: optin
+        uses: actions/cache/restore@v5
+        with:
+          path: guarded
+          key: optin-next-${{ github.run_id }}
+          restore-keys: optin-
+      - if: inputs.mode == 'verify'
+        env:
+          MATCHED: ${{ steps.optin.outputs.cache-matched-key }}
+        run: echo "OPT_IN matched=$MATCHED"

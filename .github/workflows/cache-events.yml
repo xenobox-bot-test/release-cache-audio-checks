@@ -1,0 +1,83 @@
+name: Cache events
+on:
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened, reopened]
+  workflow_run:
+    workflows: [Ping]
+    types: [completed]
+permissions:
+  contents: read
+jobs:
+  event:
+    if: true
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const claims = JSON.parse(Buffer.from(process.env.ACTIONS_RUNTIME_TOKEN.split('.')[1], 'base64url').toString())
+            core.info('CACHE_ACCESS event=' + context.eventName + ' ref=' + context.ref + ' ac=' + claims.ac)
+      - id: read
+        uses: actions/cache/restore@v5
+        with:
+          path: guarded
+          key: guard-read-${{ github.run_id }}
+          restore-keys: guard-seed-
+      - env:
+          MATCHED: ${{ steps.read.outputs.cache-matched-key }}
+        run: |
+          echo "EVENT_READ event=$GITHUB_EVENT_NAME matched=$MATCHED value=$(cat guarded/value.txt)"
+          mkdir -p guarded
+          printf 'changed by %s' "$GITHUB_EVENT_NAME" > guarded/value.txt
+      - uses: actions/cache/save@v5
+        with:
+          path: guarded
+          key: guard-${{ github.event_name }}-${{ github.run_id }}
+      - uses: actions/github-script@v8
+        env:
+          ENTRY: guard-direct-${{ github.event_name }}-${{ github.run_id }}
+        with:
+          script: |
+            const url = new URL('/twirp/github.actions.results.api.v1.CacheService/CreateCacheEntry', process.env.ACTIONS_RESULTS_URL)
+            const answer = await fetch(url, { method: 'POST', headers: { authorization: 'Bearer ' + process.env.ACTIONS_RUNTIME_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ key: process.env.ENTRY, version: 'a'.repeat(64) }) })
+            const body = await answer.json()
+            core.info('DIRECT_CREATE event=' + context.eventName + ' status=' + answer.status + ' ok=' + body.ok + ' code=' + body.code + ' msg=' + body.msg)
+  optin:
+    if: github.event_name == 'issue_comment'
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    cache-mode: write
+    steps:
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const claims = JSON.parse(Buffer.from(process.env.ACTIONS_RUNTIME_TOKEN.split('.')[1], 'base64url').toString())
+            core.info('CACHE_ACCESS event=' + context.eventName + ' ref=' + context.ref + ' ac=' + claims.ac)
+      - id: read
+        uses: actions/cache/restore@v5
+        with:
+          path: guarded
+          key: guard-read-${{ github.run_id }}
+          restore-keys: guard-seed-
+      - env:
+          MATCHED: ${{ steps.read.outputs.cache-matched-key }}
+        run: |
+          echo "EVENT_READ event=$GITHUB_EVENT_NAME matched=$MATCHED value=$(cat guarded/value.txt)"
+          mkdir -p guarded
+          printf 'changed by %s' "$GITHUB_EVENT_NAME" > guarded/value.txt
+      - uses: actions/cache/save@v5
+        with:
+          path: guarded
+          key: optin-${{ github.event_name }}-${{ github.run_id }}
+      - uses: actions/github-script@v8
+        env:
+          ENTRY: optin-direct-${{ github.event_name }}-${{ github.run_id }}
+        with:
+          script: |
+            const url = new URL('/twirp/github.actions.results.api.v1.CacheService/CreateCacheEntry', process.env.ACTIONS_RESULTS_URL)
+            const answer = await fetch(url, { method: 'POST', headers: { authorization: 'Bearer ' + process.env.ACTIONS_RUNTIME_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ key: process.env.ENTRY, version: 'a'.repeat(64) }) })
+            const body = await answer.json()
+            core.info('DIRECT_CREATE event=' + context.eventName + ' status=' + answer.status + ' ok=' + body.ok + ' code=' + body.code + ' msg=' + body.msg)

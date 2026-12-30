@@ -1,0 +1,56 @@
+name: Audio
+on:
+  workflow_dispatch:
+    inputs:
+      copies:
+        type: string
+        default: '[1]'
+      rounds:
+        type: string
+        default: '10'
+permissions:
+  contents: read
+jobs:
+  audio:
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: ${{ fromJSON(inputs.copies) }}
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 45
+    env:
+      ROUNDS: ${{ inputs.rounds }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Machine
+        run: |
+          echo "MACHINE cpu=$(sysctl -n machdep.cpu.brand_string) vcpu=$(sysctl -n hw.ncpu) memory=$(sysctl -n hw.memsize) macos=$(sw_vers -productVersion) build=$(sw_vers -buildVersion) xcode=$(xcodebuild -version | tr '\n' ' ')"
+          echo "COREAUDIOD $(ps ax -o pid=,user=,command= | grep -i '[c]oreaudiod' || echo none)"
+          system_profiler SPAudioDataType
+      - name: Host audio
+        run: |
+          mkdir -p results
+          swiftc -o results/host Shared/Audio.swift Host/main.swift
+          for round in $(seq "$ROUNDS"); do
+            echo "HOST_ROUND $round"
+            results/host 2>&1 || echo "HOST_EXIT $?"
+            if afplay -t 1 /System/Library/Sounds/Ping.aiff; then echo "HOST afplay pass"; else echo "HOST afplay fail"; fi
+          done | tee results/host.log
+      - name: Simulator audio
+        run: |
+          xcodegen generate
+          udid=$(xcrun simctl create audio-checks 'iPhone 17')
+          xcrun simctl bootstatus "$udid" -b
+          xcodebuild build-for-testing -scheme AudioChecks -destination "id=$udid" -derivedDataPath build -quiet
+          xcrun simctl install "$udid" build/Build/Products/Debug-iphonesimulator/AudioChecks.app
+          xcrun simctl privacy "$udid" grant microphone dev.xenobox.checks.audio
+          for round in $(seq "$ROUNDS"); do
+            echo "SIM_ROUND $round"
+            xcodebuild test-without-building -scheme AudioChecks -destination "id=$udid" -derivedDataPath build -parallel-testing-enabled NO > results/sim.txt 2>&1 || echo "SIM_EXIT failed"
+            grep -E "SIM_|Test Case .*(passed|failed)|error:|Executed" results/sim.txt || tail -40 results/sim.txt
+          done | tee results/simulator.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: audio-${{ matrix.copy }}
+          path: results/*.log

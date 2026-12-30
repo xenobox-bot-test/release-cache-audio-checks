@@ -1,0 +1,30 @@
+name: AudioChecks
+options:
+  bundleIdPrefix: dev.xenobox.checks
+settings:
+  SWIFT_VERSION: 5.0
+  CODE_SIGNING_ALLOWED: NO
+targets:
+  AudioChecks:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources: [App, Shared]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: dev.xenobox.checks.audio
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_NSMicrophoneUsageDescription: Records a short test clip
+  AudioChecksTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources: [Tests]
+    dependencies: [{target: AudioChecks}]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+schemes:
+  AudioChecks:
+    build:
+      targets: {AudioChecks: all, AudioChecksTests: [test]}
+    test:
+      targets: [AudioChecksTests]
