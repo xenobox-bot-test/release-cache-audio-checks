@@ -1,0 +1,23 @@
+name: Origins
+on:
+  workflow_run:
+    workflows: [Upstream]
+    types: [completed]
+permissions:
+  contents: read
+jobs:
+  origin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const claims = JSON.parse(Buffer.from(process.env.ACTIONS_RUNTIME_TOKEN.split('.')[1], 'base64url').toString())
+            const parent = context.payload.workflow_run
+            core.info('ORIGIN event=' + context.eventName + ' parent=' + parent?.event + ' parentRepo=' + parent?.head_repository?.full_name + ' ref=' + context.ref + ' ac=' + claims.ac)
+      - run: mkdir -p guarded && printf 'changed' > guarded/value.txt
+      - uses: actions/cache/save@v5
+        with:
+          path: guarded
+          key: hosted-${{ github.event_name }}-${{ github.run_id }}
